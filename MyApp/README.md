@@ -1,5 +1,83 @@
 # Welcome to your Expo app 👋
 
+## Map development setup
+
+This app uses MapLibre Native for the Android map and 3D buildings. It must run in a custom development build; Expo Go is not supported.
+
+### Requirements
+
+- Node.js 20.19 or newer
+- JDK 17 (Eclipse Temurin recommended)
+- Android Studio with Android SDK Platform 36 and Platform-Tools
+- An Android emulator or Android device
+- A MapTiler API key
+
+### Setup
+
+Create `MyApp/.env` locally. Do not commit this file:
+
+```env
+EXPO_PUBLIC_MAPTILER_KEY=your_maptiler_api_key
+```
+
+The value is the API key from the MapTiler Cloud account used for the map tiles and 3D building data. Each team member should use an approved key from the team account. Do not paste a real key into this README, `.env.example`, or source code.
+
+Then run:
+
+```bash
+npm install
+npx expo run:android
+```
+
+For a connected device, use `npx expo run:android --device`. After the native development build is installed, start Metro with:
+
+```bash
+npx expo start --dev-client --lan
+```
+
+Open the installed MyApp development build, not Expo Go. The map requires internet access to load MapTiler tiles.
+
+### Android phone setup
+
+For a physical phone, enable **Developer options** and **USB debugging**, then connect the phone and verify it is detected:
+
+```powershell
+adb devices
+```
+
+For wireless debugging on Android 11 or newer, put the phone and computer on the same Wi-Fi. On the phone, open **Developer options > Wireless debugging > Pair device with pairing code**, then run the pairing command using the address and port shown on the phone:
+
+```powershell
+adb pair PHONE_IP:PAIRING_PORT
+```
+
+Enter the temporary pairing code from the phone. Then copy the separate **IP address & Port** from the main Wireless debugging screen and connect:
+
+```powershell
+adb connect PHONE_IP:DEBUG_PORT
+adb devices
+```
+
+The phone should appear with status `device`. Install the development build with:
+
+```powershell
+npx expo run:android --device
+```
+
+After installation, keep the phone and computer on the same Wi-Fi and run `npx expo start --dev-client --lan`. Open the installed MyApp development build, not Expo Go.
+
+### Map files
+
+- `src/components/MapViewer.tsx` contains the native map, 2D/3D toggle, Manila bounds, building layer, and map overlay.
+- `src/components/HomePage.tsx` places the map in the home screen and controls the 2D/3D state.
+- `app.json` enables the MapLibre config plugin.
+- `package.json` and `package-lock.json` define the required dependencies.
+- `.env.example` documents the required environment variable.
+
+The Android and `.expo` folders are generated/local build output and should not be copied as source files. The team should run `npx expo run:android` to generate the native project.
+
+Tile-request warnings such as `stream was reset: CANCEL` can occur while panning because MapLibre cancels tiles that are no longer visible. They are not build errors.
+
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
 ## Get started

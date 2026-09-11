@@ -1,197 +1,143 @@
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
+import { useEffect, useRef } from 'react';
 
+const mapTilerKey = process.env.EXPO_PUBLIC_MAPTILER_KEY ?? '';
+const MANILA_CENTER: [number, number] = [120.9842, 14.5995];
+const MANILA_BOUNDS: [[number, number], [number, number]] = [[120.78, 14.35], [121.22, 14.85]];
+const MANILA_FOCUS_AREA = {
+	type: 'Feature' as const,
+	properties: { name: 'Manila evacuation planning area' },
+	geometry: {
+		type: 'Polygon' as const,
+		coordinates: [[[120.78, 14.35], [121.22, 14.35], [121.22, 14.85], [120.78, 14.85], [120.78, 14.35]]],
+	},
+};
 const mapHTML = `
 <!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <style>
-    body { margin: 0; padding: 0; }
-    #map { width: 100%; height: 100vh; }
-    .leaflet-control-attribution { display: none !important; }
-    .leaflet-control-zoom { display: none !important; }
+<html><head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+html,body,#map{width:100%;height:100%;margin:0;overflow:hidden}.maplibregl-ctrl{display:none}.pin{width:18px;height:18px;border-radius:50% 50% 50% 0;background:#ef4444;border:3px solid #fff;box-shadow:0 2px 9px #0006;transform:rotate(-45deg)}
+</style></head><body><div id="map"></div><script>
+var center=[120.9842,14.5995],is3D=false;
+var map=new maplibregl.Map({container:'map',style:'https://api.maptiler.com/maps/streets-v4/style.json?key=${mapTilerKey}',center:center,zoom:13,pitch:0,attributionControl:false});
+map.on('load',function(){
+  var style=map.getStyle(),buildingSource=null,firstSymbolId;
+  style.layers.forEach(function(layer){if(layer['source-layer']==='building'&&!buildingSource)buildingSource=layer.source;if(layer.type==='symbol'&&!firstSymbolId)firstSymbolId=layer.id});
+  if(buildingSource){
+    map.addLayer({id:'real-web-3d-buildings',source:buildingSource,'source-layer':'building',type:'fill-extrusion',minzoom:15,paint:{
+      'fill-extrusion-color':['interpolate',['linear'],['get','render_height'],0,'#d7dbe3',200,'#526da8',400,'#9bb8ea'],
+      'fill-extrusion-height':['interpolate',['linear'],['zoom'],15,0,16,['coalesce',['get','render_height'],12]],
+      'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.95
+    }},firstSymbolId);
+  }
+});
+function recenter(){map.easeTo({center:center,zoom:is3D?16:13,pitch:is3D?60:0,bearing:is3D?-17.6:0,duration:700})}
+function toggle(){is3D=!is3D;map.easeTo({center:map.getCenter().toArray(),zoom:is3D?Math.max(map.getZoom(),15):map.getZoom(),pitch:is3D?60:0,bearing:is3D?-17.6:0,duration:700})}
+window.addEventListener('message',function(e){if(e.data==='recenter')recenter();if(e.data==='toggle3d')toggle()});
+</script></body></html>`;
 
-    /* Red pin marker */
-    .red-pin {
-      width: 0;
-      height: 0;
-      position: relative;
-    }
-    .red-pin::before {
-      content: '';
-      position: absolute;
-      top: -28px;
-      left: -11px;
-      width: 22px;
-      height: 22px;
-      background: #ef4444;
-      border-radius: 50% 50% 50% 0;
-      transform: rotate(-45deg);
-      border: 2.5px solid #fff;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.35);
-    }
-    .red-pin::after {
-      content: '';
-      position: absolute;
-      top: -12px;
-      left: -5px;
-      width: 10px;
-      height: 10px;
-      background: rgba(239,68,68,0.25);
-      border-radius: 50%;
-      transform: translateX(-50%);
-    }
-
-    .popup-label {
-      background: rgba(255,255,255,0.85);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1px solid rgba(255,255,255,0.7);
-      border-radius: 8px;
-      padding: 4px 10px;
-      font-size: 11px;
-      font-weight: 600;
-      color: #1a2a3a;
-      white-space: nowrap;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-    }
-    .leaflet-popup-content-wrapper {
-      background: rgba(255,255,255,0.82) !important;
-      backdrop-filter: blur(8px) !important;
-      -webkit-backdrop-filter: blur(8px) !important;
-      border: 1px solid rgba(255,255,255,0.75) !important;
-      border-radius: 10px !important;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.18) !important;
-      padding: 0 !important;
-    }
-    .leaflet-popup-content {
-      margin: 6px 12px !important;
-      font-size: 12px !important;
-      font-weight: 600 !important;
-      color: #1a2a3a !important;
-    }
-    .leaflet-popup-tip {
-      background: rgba(255,255,255,0.82) !important;
-    }
-  </style>
-</head>
-<body>
-  <div id="map"></div>
-  <script>
-    var centerLat = 9.0;
-    var centerLng = 125.8;
-    var defaultZoom = 7;
-
-    var map = L.map('map', {
-      zoomControl: false,
-      attributionControl: false
-    }).setView([centerLat, centerLng], defaultZoom);
-
-    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', {
-      attribution: ''
-    }).addTo(map);
-
-    // Philippine Trench
-    L.polyline([
-      [18.5, 127.5],[15.0, 127.0],[12.0, 126.5],
-      [9.0, 126.8],[6.5, 126.5],[4.5, 127.0]
-    ], { color: '#ef4444', weight: 2.5, opacity: 0.9 }).addTo(map);
-
-    // Mindanao Fault
-    L.polyline([
-      [9.5, 125.5],[8.5, 124.5],[7.5, 123.5],[6.5, 122.5]
-    ], { color: '#f97316', weight: 2.5, dashArray: '7,5', opacity: 0.9 }).addTo(map);
-
-    // Red custom pin marker
-    var redPinIcon = L.divIcon({
-      className: 'red-pin',
-      iconSize: [0, 0],
-      iconAnchor: [0, 0],
-      popupAnchor: [0, -32],
-    });
-
-    L.marker([9.8, 125.5], { icon: redPinIcon })
-      .addTo(map)
-      .bindPopup('Recent Earthquake')
-      .openPopup();
-
-    // Municipality labels
-    var labelIcon = function(name) {
-      return L.divIcon({
-        className: '',
-        html: '<div style="font-size:10px;color:#1a2a3a;font-family:Arial;font-weight:600;white-space:nowrap;text-shadow:1px 1px 3px rgba(255,255,255,0.9),-1px -1px 3px rgba(255,255,255,0.9),1px -1px 3px rgba(255,255,255,0.9),-1px 1px 3px rgba(255,255,255,0.9);">' + name + '</div>',
-        iconSize: [80, 16],
-        iconAnchor: [40, 8],
-      });
-    };
-
-    var municipalities = [
-      { name: 'Carrascal', lat: 9.86, lng: 125.95 },
-      { name: 'Lanuza', lat: 9.21, lng: 126.03 },
-      { name: 'Cortes', lat: 9.28, lng: 125.98 },
-      { name: 'Tandag', lat: 9.08, lng: 126.20 },
-      { name: 'San Miguel', lat: 9.01, lng: 125.98 },
-      { name: 'Marihatag', lat: 8.79, lng: 126.31 },
-      { name: 'Lianga', lat: 8.63, lng: 126.09 },
-      { name: 'Barobo', lat: 8.53, lng: 126.15 },
-      { name: 'Hinatuan', lat: 8.37, lng: 126.33 },
-      { name: 'Bislig', lat: 8.21, lng: 126.32 },
-      { name: 'Cagwait', lat: 8.85, lng: 126.20 },
-      { name: 'Cantilan', lat: 9.34, lng: 125.99 },
-      { name: 'Carmen', lat: 9.48, lng: 125.96 },
-      { name: 'Lingig', lat: 8.05, lng: 126.42 },
-      { name: 'Madrid', lat: 8.47, lng: 126.08 },
-      { name: 'Tagbina', lat: 8.47, lng: 126.18 },
-      { name: 'Tago', lat: 9.02, lng: 126.02 },
-    ];
-
-    municipalities.forEach(function(m) {
-      L.marker([m.lat, m.lng], { icon: labelIcon(m.name) }).addTo(map);
-    });
-
-    function recenterMap() {
-      map.setView([centerLat, centerLng], defaultZoom);
-    }
-
-    // Listen for recenter message from parent (web only)
-    window.addEventListener('message', function(e) {
-      if (e.data === 'recenter') recenterMap();
-    });
-  </script>
-</body>
-</html>
-`;
-
-if (Platform.OS === 'web') {
-  const { View } = require('react-native');
-
-  module.exports = function MapViewer({ mapRef }: any) {
-    return (
-      <View style={{ width: '100%', height: '100%' }}>
-        <iframe
-          id="mapFrame"
-          srcDoc={mapHTML}
-          style={{ width: '100%', height: '100%', border: 'none' }}
-        />
-      </View>
-    );
-  };
+let MapViewer:any;
+if(Platform.OS==='web'){
+	const { View } = require('react-native');
+	MapViewer = function MapViewer(){
+		return <View style={{width:'100%',height:'100%'}}><iframe id="mapFrame" srcDoc={mapHTML} style={{width:'100%',height:'100%',border:'none'}}/></View>;
+	};
 } else {
-  const { View } = require('react-native');
-  const { WebView } = require('react-native-webview');
+	const MapLibreGL = require('@maplibre/maplibre-react-native');
+	MapViewer = function MapViewer({ is3D = false }: { is3D?: boolean }) {
+		const mapRef = useRef<any>(null);
+		const cameraRef = useRef<any>(null);
+		const mapCenterRef = useRef<[number, number]>(MANILA_CENTER);
+		const mapZoomRef = useRef(13);
 
-  module.exports = function MapViewer({ webViewRef }: any) {
-    return (
-      <View style={{ width: '100%', height: '100%' }}>
-        <WebView
-          ref={webViewRef}
-          source={{ html: mapHTML }}
-          style={{ width: '100%', height: '100%' }}
-          scrollEnabled={false}
-        />
-      </View>
-    );
-  };
+		useEffect(() => {
+			cameraRef.current?.easeTo({
+				center: mapCenterRef.current,
+				zoom: is3D ? Math.max(mapZoomRef.current, 13) : mapZoomRef.current,
+				pitch: is3D ? 60 : 0,
+				bearing: is3D ? -17.6 : 0,
+				duration: 700,
+			});
+		}, [is3D]);
+
+		const mapTilerStyle = JSON.stringify({
+			version: 8,
+			sources: {
+				'base-map': {
+					type: 'raster',
+					tiles: [`https://api.maptiler.com/maps/streets-v4/256/{z}/{x}/{y}@2x.png?key=${mapTilerKey}`],
+					tileSize: 512,
+				},
+			},
+			layers: [{ id: 'base-map', type: 'raster', source: 'base-map' }],
+		});
+		const buildingTileJson = `https://api.maptiler.com/tiles/v3/tiles.json?key=${mapTilerKey}`;
+
+		return (
+			<MapLibreGL.Map
+				ref={mapRef}
+				style={{ flex: 1 }}
+				mapStyle={mapTilerStyle}
+				preferredFramesPerSecond={60}
+				dragPan
+				touchZoom
+				touchRotate
+				touchPitch
+				onRegionDidChange={(event: any) => {
+					const center = event.nativeEvent?.center;
+					if (Array.isArray(center) && center.length === 2) {
+						mapCenterRef.current = center as [number, number];
+					}
+					if (typeof event.nativeEvent?.zoom === 'number') {
+						mapZoomRef.current = event.nativeEvent.zoom;
+					}
+				}}
+			>
+				<MapLibreGL.Camera
+					ref={cameraRef}
+					initialViewState={{ center: MANILA_CENTER, zoom: 13, pitch: 0, bearing: 0 }}
+					maxBounds={MANILA_BOUNDS}
+				/>
+				<MapLibreGL.GeoJSONSource id="manila-evacuation-focus" data={MANILA_FOCUS_AREA}>
+					<MapLibreGL.Layer
+						id="manila-evacuation-focus-fill"
+						type="fill"
+						paint={{ 'fill-color': '#f4b942', 'fill-opacity': 0.08 }}
+					/>
+					<MapLibreGL.Layer
+						id="manila-evacuation-focus-outline"
+						type="line"
+						paint={{ 'line-color': '#f4b942', 'line-width': 3, 'line-opacity': 0.9 }}
+					/>
+				</MapLibreGL.GeoJSONSource>
+				{is3D && (
+					<MapLibreGL.VectorSource
+						id="maptiler-buildings"
+						url={buildingTileJson}
+						minzoom={13}
+						maxzoom={15}
+					>
+						<MapLibreGL.Layer
+							id="real-native-3d-buildings"
+							type="fill-extrusion"
+							source="maptiler-buildings"
+							source-layer="building"
+							minzoom={13}
+							filter={['!=', ['get', 'hide_3d'], true]}
+							paint={{
+								'fill-extrusion-color': '#4f86b5',
+								'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
+								'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+								'fill-extrusion-opacity': 0.7,
+							}}
+						/>
+					</MapLibreGL.VectorSource>
+				)}
+			</MapLibreGL.Map>
+		);
+	};
 }
+export default MapViewer;

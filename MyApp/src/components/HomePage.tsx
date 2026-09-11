@@ -5,6 +5,7 @@ import { useFonts, Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, P
 import { LinearGradient } from 'expo-linear-gradient';
 import MapViewer from './MapViewer';
 
+
 const { WebView } = Platform.OS !== 'web' ? require('react-native-webview') : { WebView: null };
 
 const fonts = {
@@ -139,6 +140,7 @@ export default function HomePage({ onSwipeLeft }: { onSwipeLeft: () => void }) {
   const router = useRouter();
   const webViewRef = useRef<any>(null);
   const [activeForecast, setActiveForecast] = useState(0);
+  const [is3DMap, setIs3DMap] = useState(false);
   const activeForecastRef = useRef(0);
   const forecastCardRef = useRef<any>(null);
 
@@ -210,6 +212,16 @@ export default function HomePage({ onSwipeLeft }: { onSwipeLeft: () => void }) {
     }
   };
 
+  const handleToggle3D = () => {
+    setIs3DMap(value => !value);
+    if (Platform.OS === 'web') {
+      const iframe = document.getElementById('mapFrame') as HTMLIFrameElement;
+      iframe?.contentWindow?.postMessage('toggle3d', '*');
+    } else {
+      webViewRef.current?.injectJavaScript('toggle3D(); true;');
+    }
+  };
+
   if (!fontsLoaded) return null;
 
   const current = forecastData[activeForecast];
@@ -223,12 +235,12 @@ export default function HomePage({ onSwipeLeft }: { onSwipeLeft: () => void }) {
       <ScrollView
         style={styles.scroll}
         showsVerticalScrollIndicator={false}
-        {...(Platform.OS !== 'web' ? pagePanResponder.panHandlers : {})}
+        nestedScrollEnabled
       >
 
         {/* Map */}
         <View style={styles.mapContainer}>
-          <MapViewer webViewRef={webViewRef} />
+          <MapViewer webViewRef={webViewRef} is3D={is3DMap} />
           <View style={styles.searchContainer}>
             <View style={styles.searchBar}>
               {icons.search ? (
@@ -263,6 +275,14 @@ export default function HomePage({ onSwipeLeft }: { onSwipeLeft: () => void }) {
           </View>
           <TouchableOpacity style={styles.plusButton} onPress={handleRecenter}>
             <Text style={styles.plusText}>+</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.threeDButton, is3DMap && styles.threeDButtonActive]}
+            onPress={handleToggle3D}
+            accessibilityRole="button"
+            accessibilityLabel="Toggle 3D map"
+          >
+            <Text style={[styles.threeDText, is3DMap && styles.threeDTextActive]}>3D</Text>
           </TouchableOpacity>
         </View>
 
@@ -451,6 +471,28 @@ const styles = StyleSheet.create({
   elevation: 4,
 },
   plusText: { fontSize: 22, color: '#1a2a3a', lineHeight: 26, fontFamily: fonts.semiBold },
+  threeDButton: {
+    position: 'absolute',
+    right: 12,
+    bottom: 60,
+    width: 40,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.60)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.80)',
+    zIndex: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  threeDButtonActive: { backgroundColor: '#2D5A72', borderColor: '#2D5A72' },
+  threeDText: { fontSize: 12, color: '#1a2a3a', fontFamily: fonts.bold },
+  threeDTextActive: { color: '#fff' },
 
   locationRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 16, gap: 12 },
   locationBox: { flex: 1 },
